@@ -1421,7 +1421,7 @@ edition,year,kind,title,people,session,programme
 23,1990,paper,VLSI implementation of multiple binomial windows for real-time image processing,J.R. Reder,,iscas1990.txt
 23,1990,paper,A parallel implementation of the self-organizing feature map using synchronous communication,R.E. Hodges; Chung-Hu Wu; Ching-Jone Wang,,iscas1990.txt
 23,1990,paper,A reconfigurable processor architecture for high-speed multidimensional digital filtering,S.M. Park; Winser E. Alexander,,iscas1990.txt
-23,1990,paper,A high performance image processing system,L. Sousa; Moisés Simões Piedade; J.J. Caeiro,,iscas1990.txt
+23,1990,paper,A high performance image processing system,Leonel Sousa; Moisés Simões Piedade; J.J. Caeiro,,iscas1990.txt
 23,1990,paper,Image reconstruction from one-bit phase information (OBPI) with specified histogram constraint,Xueyuan Tang; Yong Yuan; Yanping Wang,,iscas1990.txt
 23,1990,paper,Restoration of noisy images blurred by a random point spread function,M. Bilgen; H.-S. Hung,,iscas1990.txt
 23,1990,paper,High speed image processing via SLM/CCD devices,T. Lu; L. Udpa; S.S. Udpa,,iscas1990.txt
@@ -2072,7 +2072,7 @@ edition,year,kind,title,people,session,programme
 24,1991,paper,"A programmable real-time systolic processor architecture for image morphological operations, binary template matching and min/max filtering",M. Djunatan; T. Mengko,,iscas1991.txt
 24,1991,paper,Implementation and performance of an HDTV codec based on the DCT,M. Barbero; S. Cucchi; M. Stroppiana,,iscas1991.txt
 24,1991,paper,Implementation of fast cosine transform on the Motorola DSP 96002 digital signal processor,S.K. Tang; S.C. Chan; Ka-Leung Ho; F.K. Lam,,iscas1991.txt
-24,1991,paper,An advanced architecture for image processing and analysis,L. Sousa; J.J. Caeiro; M. Piedade,,iscas1991.txt
+24,1991,paper,An advanced architecture for image processing and analysis,Leonel Sousa; J.J. Caeiro; Moisés Simões Piedade,,iscas1991.txt
 24,1991,paper,Median type filters and perceptrons,Lin Yin; Jaakko Astola; Yrjö Neuvo,,iscas1991.txt
 24,1991,paper,Multivariate median filters and their extensions,S.A. Kassam; M.F. Aburdene,,iscas1991.txt
 24,1991,paper,Root properties of median filters under three appending strategies,Pao-Ta Yu; Wen-Long Wang; Shao-Shin Hung,,iscas1991.txt
@@ -3007,7 +3007,7 @@ edition,year,kind,title,people,session,programme
 25,1992,paper,A high speed digital data separator design using real time DSP for disk drive applications,Beomsup Kim; J.D. Greco; D.N. Helman; H. Ngo; H.C. Yang; W.-C.S. Wu; R.F. Chowdhury,,iscas1992.txt
 25,1992,paper,A novel approach to the design of DSP systems using minimum complexity finite state machines,L.S. Dooley; Alois C. Knoll; M.A. Wahab; A. Fauth; M. Freericks,,iscas1992.txt
 25,1992,paper,Static allocation of parallel program modules onto a message passing multiprocessor system,Tsuyoshi Kawaguchi,,iscas1992.txt
-25,1992,paper,Simulation of SIMD and MIMD shared memory architectures on Unix-based systems,L. Sousa; M. Piedade,,iscas1992.txt
+25,1992,paper,Simulation of SIMD and MIMD shared memory architectures on Unix-based systems,Leonel Sousa; Moisés Simões Piedade,,iscas1992.txt
 25,1992,paper,Design representation and manipulation for high-level synthesis of DSP algorithms,A. Balboni; C. Costi; Franco Fummi; M. Porta; V. Rampa; Donatella Sciuto,,iscas1992.txt
 25,1992,paper,Automatic instruction code generation based on trellis diagrams,B. Wess,,iscas1992.txt
 25,1992,paper,Algorithm-based fault tolerance for floating-point operations in massively parallel systems,J. Rexford; Niraj K. Jha,,iscas1992.txt
@@ -3282,7 +3282,7 @@ edition,year,kind,title,people,session,programme
 25,1992,paper,On complementarity of a semi-indefinite network,Wai-Kai Chen; H.-Y. Wang; Wei-Jun Su,,iscas1992.txt
 25,1992,paper,Synthesis of compatible impedances using semi-uniformly lossy two-port coupling networks,Y.-T. Hsiao; J. Andersen,,iscas1992.txt
 25,1992,paper,Transient analysis of dissipative dispersive multiconductor transmission lines by the extended method of characteristics,N. Orhanovic; V.K. Tripathi,,iscas1992.txt
-25,1992,paper,A digital processing lossy transmission line simulator,M. Piedade; M. Tavares; G. Tavares,,iscas1992.txt
+25,1992,paper,A digital processing lossy transmission line simulator,Moisés Simões Piedade; M. Tavares; G. Tavares,,iscas1992.txt
 25,1992,paper,Extended Thevenin models for transient analysis of non-uniform dispersive lossy multiconductor transmission lines,T. Dhaene; Daniel De Zutter,,iscas1992.txt
 25,1992,paper,Checking by simulation the accuracy of two-port noise parameters extraction,G.I. Vasilescu; G. Alquie,,iscas1992.txt
 25,1992,paper,Fast loop matrix generation for hybrid analysis and a comparison of the sparsity of the loop impedance and MNA impedance submatrices,V.s. Ovalekar; H. Narayanan,,iscas1992.txt
