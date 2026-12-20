@@ -10,7 +10,11 @@
 #
 # confidence: high / medium / low.  evidence: what we checked, in one line.
 
-same: []
+same:
+  # Checked by the owner (2026-12-20): the ISCAS 1990-1992 papers printed with initials only
+  # are by Leonel Sousa and Moisés Simões Piedade (INESC / IST Lisbon).
+  - {ids: [name:leonel-sousa-dblpsxleonelsousa, name:l-a-sousa], confidence: high, evidence: "owner checked: 'L. Sousa' / 'L.A. Sousa' of ISCAS 1990-1992 (image processing, SIMD/MIMD simulation, with M. S. Piedade and J. J. Caeiro) is Leonel Sousa"}
+  - {ids: [name:moises-simoes-piedade-dblpgixbijh, name:m-piedade], confidence: high, evidence: "owner checked: 'M. Piedade' of ISCAS 1991-1992 (with L. Sousa, J. J. Caeiro, G. Tavares) is Moisés Simões Piedade"}
 different: []
 
 info:
