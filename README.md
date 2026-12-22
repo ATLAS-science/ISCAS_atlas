@@ -78,7 +78,7 @@ across conferences.
 | `data/authors.csv` | one line per person: name, papers, co-authors, group |
 | `data/papers.csv` | one line per paper |
 | `data/layout.json` | positions of the circles (kept between builds) |
-| `docs/index.html`, `docs/atlas.js` | the web page (served by GitHub Pages) |
+| `docs/index.html`, `docs/atlas.js`, `docs/parts/` | the web page (served by GitHub Pages); `parts/`: its data in small parts, loaded when you come closer or choose a person (`tools/atlas_parts.py`) |
 | `docs/exchange.json` | all data in the shared format of the conference atlases |
 | `tools/` | the scripts below |
 

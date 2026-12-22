@@ -4,3 +4,4 @@ networkx>=3
 scipy>=1.10
 # only for "--layout" of a group of more than 20,000 people (ISCAS)
 igraph>=0.11
+pillow==13.0.0         # the far pictures of a very big atlas (tools/atlas_parts.py)
