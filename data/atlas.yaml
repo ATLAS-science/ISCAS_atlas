@@ -24,4 +24,4 @@ gaps: >-
   one fits; otherwise they are shown by the name as printed.
 talks_note: >-
   The panels and keynotes that dblp lists are shown with a label and counted apart from the papers;
-  turn them off with the box “talks, panels and session chairs”. Session chairs will come later.
+  turn them off in the list “Show”. Session chairs will come later.
