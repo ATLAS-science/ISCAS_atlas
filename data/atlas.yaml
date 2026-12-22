@@ -4,8 +4,8 @@ id: iscas                      # short id, lower case; ids of papers start with 
 short: ISCAS
 name: IEEE International Symposium on Circuits and Systems
 edition_word: symposium        # "workshop" or "symposium" or "conference"
-repo: https://github.com/ZeboZebo702/ISCAS_atlas
-site: https://zebozebo702.github.io/ISCAS_atlas/
+repo: https://github.com/ATLAS-science/ISCAS_atlas
+site: https://atlas-science.github.io/ISCAS_atlas/
 intro: >-
   Every circle is a person who wrote at least one paper at ISCAS (the IEEE International Symposium
   on Circuits and Systems), the flagship symposium of the IEEE Circuits and Systems Society,
