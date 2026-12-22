@@ -371,6 +371,9 @@ function atlasBoot(A, API) {
   // come, the start card and the numbers come from the summary the build made (SUM).
   const LOADED = SP ? new Set(SP.loaded) : null, partIn = c => !SP || LOADED.has(c);
   const everyPart = () => !SP || LOADED.size === A.conferences.length;
+  // One very big conference in parts (atlas_parts.py): not everybody is here (TILED). The map shows a picture and
+  // dots, and close up the people packs of the place in view are loaded. PK: the packs that are here now.
+  const TILED = SP && SP.tiles && !everyPart(), PK = new Set(SP && SP.packsOn);
   // how many there are of each kind in the whole atlas; a kind that this atlas does not have is not offered
   const NKIND = Object.fromEntries(KINDS.map(x => [x, 0]));
   if (SUM && !everyPart()) {
@@ -467,6 +470,23 @@ function atlasBoot(A, API) {
   const isLead = i => k => !isTalk(k) && PP[k].a[0] === i;
   const allOn = () => CF.size === CONFS.length;
   const GAL = A.galaxies || null;              // the "universe" view: one galaxy per conference
+  // Branches: a workshop held with several conferences in different years has its galaxy in one of them and a
+  // branch, a small circle at the edge, in each of the others, with the people of the meetings held there.
+  // Example: ROSS lies in SC, with branches in HPDC (2015-19) and ICS (2011-14). A branch: c = the workshop,
+  // in = the conference, e = the numbers of the meetings. SPOTS: all galaxies, then all branches; the id of a
+  // galaxy is the number of its conference, the id of a branch comes after the last conference.
+  const NC = CONFS.length, BR = (GAL && A.branches || []).map((b, k) => Object.assign({ id: NC + k, br: true, eds: new Set(b.e) }, b));
+  const SPOTS = (GAL || []).map(g => Object.assign({ id: g.c }, g)).concat(BR);
+  const spotOn = g => CF.has(g.c) && (!g.br || CF.has(g.in));      // a branch is shown when both its workshop and its conference are ticked
+  // ... and a branch with nobody left in it (years, "first authors only") is not drawn: ROSS at ICS in 2020-2026
+  const spotDrawn = g => spotOn(g) && (!g.br || !partIn(g.c) || GN.get(g.id) > 0);
+  const BR_OF = new Map(); BR.forEach(b => (BR_OF.get(b.c) || BR_OF.set(b.c, []).get(b.c)).push(b));
+  // the spots of a paper: the galaxy of its conference and, for a meeting held with another conference, the branch there
+  const spotsOf = k => { const c = PP[k].c || 0, bs = BR_OF.get(c); return bs ? [c].concat(bs.filter(b => b.eds.has(PP[k].n) && spotOn(b)).map(b => b.id)) : [c]; };
+  const inSpot = (k, id) => id < NC ? (PP[k].c || 0) === id : spotsOf(k).includes(id);
+  // "SASO", "ROSS at ICS"
+  const plain = c => CONFS[c].short.replace(/ \(.*\)$/, "");
+  const spotName = id => id < NC ? CONFS[id].short : `${plain(BR[id - NC].c)} at ${plain(BR[id - NC].in)}`;
   // A workshop galaxy lies (partly) inside its host conference: it has a host ("in"), or its centre is in a bigger galaxy.
   // (A workshop held with the host only some years sticks out of it, its centre may be outside: WORKS out of HPDC.)
   // Its name is written in another, lighter font (IBM Plex Sans Condensed), smaller, and only once it is big enough to read on the screen
@@ -487,7 +507,7 @@ function atlasBoot(A, API) {
   // shown at all. Every name stands at the top of its galaxy, also the name of a conference with many
   // workshops inside it (owner 2026-12-21: "SC at the top, like the other conferences").
   const galLabel = (g, sc) => {
-    const ws = INSIDE.has(g.c), lines = twoLines(CONFS[g.c].short);
+    const ws = g.br || INSIDE.has(g.c), lines = twoLines(CONFS[g.c].short);
     const px = ws ? Math.min(14, g.r * sc * 0.3) : Math.max(9, Math.min(22, g.r * sc * 0.45));
     const fs = px / sc, font = ws ? f => `500 ${f * 1.05}px IBM Plex Sans Condensed, Arial Narrow, sans-serif`
       : f => `700 ${f}px Instrument Sans, system-ui, sans-serif`;
@@ -495,14 +515,16 @@ function atlasBoot(A, API) {
   };
   // In the universe view a person who took part in several conferences is a circle in EVERY galaxy
   // where he or she has papers or talks: the circle at home (P[i]) and a copy in each other galaxy
-  // (P[i].cp: [conference, x, y]). Circles are numbered: 0..NP-1 the people at home, then the copies.
+  // (P[i].cp: [conference, x, y]; P[i].bp: [branch, x, y] for the branches). Circles are numbered: 0..NP-1 the
+  // people at home, then the copies.
   const NP = P.length, CP = [], cpAt = new Map();
-  if (GAL) P.forEach((p, i) => (p.cp || []).forEach(([c, x, y]) => { cpAt.set(i + "/" + c, NP + CP.length); CP.push([i, c, x, y]); }));
+  const cpOf = p => (p.cp || []).concat(BR.length ? (p.bp || []).map(([k, x, y]) => [NC + k, x, y]) : []);
+  if (GAL) P.forEach((p, i) => cpOf(p).forEach(([c, x, y]) => { cpAt.set(i + "/" + c, NP + CP.length); CP.push([i, c, x, y]); }));
   const own = v => v < NP ? v : CP[v - NP][0];                      // the person of a circle
-  const gOf = v => v < NP ? P[v].h : CP[v - NP][1];                 // its galaxy
+  const gOf = v => v < NP ? P[v].h : CP[v - NP][1];                 // its galaxy (or branch: see SPOTS)
   const nX = v => v < NP ? P[v].x : CP[v - NP][2], nY = v => v < NP ? P[v].y : CP[v - NP][3];
   const nodeIn = (i, c) => (P[i].h === c || !cpAt.has(i + "/" + c)) ? i : cpAt.get(i + "/" + c);
-  const nodesOf = i => [i].concat((P[i].cp || []).map(([c]) => cpAt.get(i + "/" + c)));
+  const nodesOf = i => [i].concat(cpOf(P[i]).map(([c]) => cpAt.get(i + "/" + c)));
   const NORD = [...Array(NP + CP.length).keys()].sort((u, v) => own(u) - own(v) || u - v);   // the most active first
   // A line between two circles a < b has the number key a * NV + b (numbers are much faster than "a-b" texts).
   const NV = NP + CP.length, pkey = (a, b) => a < b ? a * NV + b : b * NV + a, kA = k => Math.floor(k / NV), kB = k => k % NV;
@@ -513,7 +535,7 @@ function atlasBoot(A, API) {
     GN.clear();
     if (GAL && VIS) P.forEach((p, i) => {
       if (!VIS.showN[i]) return;
-      const cs = new Set(); p.p.forEach(k => { if (VIS.mine(k, i)) cs.add(PP[k].c || 0); });
+      const cs = new Set(); p.p.forEach(k => { if (VIS.mine(k, i)) spotsOf(k).forEach(c => cs.add(c)); });
       cs.forEach(c => GN.set(c, (GN.get(c) || 0) + 1));
     });
   };
@@ -555,19 +577,21 @@ function atlasBoot(A, API) {
     // the universe view: a circle in every galaxy where the person has something shown; with an author
     // (or the possible reviewers) chosen, everyone is one circle again, the chosen one with the copies
     const col = !GAL || focusSet !== null;
-    const cin = col ? null : P.map((p, i) => showN[i] ? new Set(p.p.filter(k => mine(k, i)).map(k => PP[k].c || 0)) : null);
+    const cin = col ? null : P.map((p, i) => showN[i] ? new Set(p.p.filter(k => mine(k, i)).flatMap(spotsOf)) : null);
     const at = (i, c) => col ? i : nodeIn(i, c);
     const showV = v => { const i = own(v); return showN[i] && (col ? v < NP : cin[i].has(gOf(v))); };
     const pair = new Map(), byPaper = new Set(), same = new Set();   // byPaper: pairs who wrote a paper together
     PP.forEach((p, k) => {
       if (!inRange[k] || !joins(k)) return;
-      const c = p.c || 0, vs = p.a.map(i => at(i, c));
-      for (let x = 0; x < vs.length; x++) for (let z = x + 1; z < vs.length; z++) {
-        const a = Math.min(vs[x], vs[z]), b = Math.max(vs[x], vs[z]);
-        if (a === b || !showV(a) || !showV(b)) continue;
-        const key = a * NV + b; pair.set(key, (pair.get(key) || 0) + 1);
-        if (!isTalk(k)) byPaper.add(key);
-      }
+      (col ? [p.c || 0] : spotsOf(k)).forEach(c => {
+        const vs = p.a.map(i => at(i, c));
+        for (let x = 0; x < vs.length; x++) for (let z = x + 1; z < vs.length; z++) {
+          const a = Math.min(vs[x], vs[z]), b = Math.max(vs[x], vs[z]);
+          if (a === b || !showV(a) || !showV(b)) continue;
+          const key = a * NV + b; pair.set(key, (pair.get(key) || 0) + 1);
+          if (!isTalk(k)) byPaper.add(key);
+        }
+      });
     });
     if (solo) {
       const has = new Set(); pair.forEach((w, k) => { has.add(own(kA(k))); has.add(own(kB(k))); });
@@ -575,7 +599,7 @@ function atlasBoot(A, API) {
     }
     // the chosen person's circles in other galaxies: a dashed line from the main circle to each
     if (GAL && col && focus !== null && showN[focus])
-      nodesOf(focus).slice(1).forEach(v => { if (P[focus].p.some(k => mine(k, focus) && (PP[k].c || 0) === gOf(v))) {
+      nodesOf(focus).slice(1).forEach(v => { if (P[focus].p.some(k => mine(k, focus) && inSpot(k, gOf(v)))) {
         const key = pkey(focus, v); pair.set(key, 1); same.add(key); } });
     return { showN, showV, col, mine, pair, byPaper, same, y0, y1, inRange };
   }
@@ -619,6 +643,7 @@ function atlasBoot(A, API) {
   const bright = i => (!focusSet || focusSet.has(i)) && (!hlSet || hlSet.has(i));
   const labelFor = i => focusSet ? (focusSet.has(i) ? P[i].name : undefined)
     : hlSet ? (hlSet.has(i) && (hlSet.size <= 150 || closeUp || keyPeople.has(i)) ? P[i].name : undefined)
+    : SP && SP.tiles ? undefined                             // the names are written by drawStars()
     : ((closeUp || keyPeople.has(i)) ? P[i].name : undefined);
   // "Like a map": in the universe view (a combined atlas) the page does not give all people to the
   // drawing library at once - with tens of thousands of circles and lines a phone needs half a minute
@@ -643,7 +668,7 @@ function atlasBoot(A, API) {
   function needed() {
     if (!SP) return [];
     const want = new Set(zoomWant);
-    if (!firstView()) CF.forEach(c => want.add(c));
+    if (!firstView() || (TILED && document.getElementById("color").value !== "group")) CF.forEach(c => want.add(c));
     return [...want].filter(c => !partIn(c) && SP.parts[c]);
   }
   // while the page is set up again, nothing is loaded: the boxes still show the old choices until restore()
@@ -652,10 +677,22 @@ function atlasBoot(A, API) {
   function zoomLoad() {
     // with a person chosen everybody else is faint dust anyway: the galaxy is loaded only once you let go
     if (!SP || !fitted || focus !== null || scaleNow() < NEAR * 0.6) return;
+    if (TILED) { if (!quiet && !tilesOk && tilesIn.length <= TMAX && tilesIn.some(b => !PK.has(b))) API.tiles(tilesIn); return; }
     const box = document.getElementById("net");
     const a = net.DOMtoCanvas({ x: 0, y: 0 }), b = net.DOMtoCanvas({ x: box.clientWidth, y: box.clientHeight });
-    GAL.forEach(g => { if (CF.has(g.c) && !partIn(g.c) && g.x + g.r > a.x && g.x - g.r < b.x && g.y + g.r > a.y && g.y - g.r < b.y) zoomWant.add(g.c); });
+    SPOTS.forEach(g => { if (spotOn(g) && !partIn(g.c) && g.x + g.r > a.x && g.x - g.r < b.x && g.y + g.r > a.y && g.y - g.r < b.y) zoomWant.add(g.c); });
     fetchMore();
+  }
+  // the people packs whose piece of the map is in view, and whether all of them are here (then real circles are drawn)
+  const TMAX = NMAX < 2500 ? 12 : 20;
+  let tilesIn = [], tilesOk = false;
+  function lookTiles() {
+    if (!TILED) return;
+    const box = document.getElementById("net");
+    const a = net.DOMtoCanvas({ x: 0, y: 0 }), b = net.DOMtoCanvas({ x: box.clientWidth, y: box.clientHeight });
+    tilesIn = [];
+    SP.tiles.forEach(([x0, y0, x1, y1], k) => { if (x1 > a.x && x0 < b.x && y1 > a.y && y0 < b.y) tilesIn.push(k); });
+    tilesOk = tilesIn.every(k => PK.has(k));
   }
   const scaleNow = () => { try { return net.getScale(); } catch (e) { return 0; } };   // 0 before the map exists
   function wanted() {
@@ -670,7 +707,8 @@ function atlasBoot(A, API) {
     // is the faded far picture. So nothing comes and goes while the map flies to them or you move it.
     if (focusSet) return keep;
     const sc = fitted ? scaleNow() : 0;            // before the first "show all" the zoom means nothing yet
-    if (sc >= NEAR) {
+    if (sc) lookTiles();
+    if (sc >= NEAR && (!TILED || tilesOk)) {
       const box = document.getElementById("net");
       const a = net.DOMtoCanvas({ x: 0, y: 0 }), b = net.DOMtoCanvas({ x: box.clientWidth, y: box.clientHeight });
       const m = 0.15 * (b.x - a.x);
@@ -678,7 +716,7 @@ function atlasBoot(A, API) {
       // the circles of the most active people come first
       for (const v of NORD) {
         const x = nX(v), y = nY(v);
-        if (!showV(v) || x < a.x - m || x > b.x + m || y < a.y - m || y > b.y + m) continue;
+        if (!showV(v) || (TILED && P[own(v)].sl) || x < a.x - m || x > b.x + m || y < a.y - m || y > b.y + m) continue;
         if (n >= NMAX) { capHit = true; break; }
         keep.add(v); n++;
       }
@@ -707,14 +745,14 @@ function atlasBoot(A, API) {
     const row = { id: v, label: labelFor(i), x, y,
       title: `${nameWith(i)} · ${workCounts(i)}` +
         (nTalk[i] && (KON.has("talk") || KON.has("panel")) ? ` + ${both(cnt(i, k => isTalk(k) && !isChair(k), 2))} ${t().talksShort}` : "") + (nWork[i] ? ` · ${both(cnt(i, isLead(i), 3))} as first author` : "") +
-        (GAL && (p.cp || []).length ? ` · ${CONFS[gOf(v)].short} circle` : "") + (partCf() ? ` · ${t().partNote}` : "") + topicLine(i),
+        (GAL && cpOf(p).length ? ` · ${spotName(gOf(v))} circle` : "") + (partCf() ? ` · ${t().partNote}` : "") + topicLine(i),
       borderWidth: i === focus ? 3 : 1,
       color: { background: c, border: rim, highlight: { background: c, border: fg }, hover: { background: c, border: fg } },
       font: { color: fg, face: "Instrument Sans, system-ui, sans-serif", strokeWidth: 3, strokeColor: surface,
               bold: i === focus ? { color: fg } : undefined } };
     // Bright circles get a fixed label size; their size follows the number of papers by hand.
     // the size: what the person has in this galaxy (all of it when everyone is one circle)
-    const n = p.p.filter(k => mine(k, i) && ((col && v < NP) || (PP[k].c || 0) === gOf(v))).length;
+    const n = p.p.filter(k => mine(k, i) && ((col && v < NP) || inSpot(k, gOf(v)))).length;
     if (on) { row.size = Math.min(20, 6 + 2.2 * Math.sqrt(n)); row.font.size = i === focus ? 17 : 14; }
     else if (hlBig(i)) Object.assign(row, hlLook(i));
     else row.value = n;
@@ -730,7 +768,7 @@ function atlasBoot(A, API) {
     const cross = GAL && gOf(a) !== gOf(b);
     const col = mine ? accent : inner ? (cross ? crossEdge : edge) : fadedEdge;
     // a dashed line: these two only gave a talk together, no joint paper
-    return { id: k, from: a, to: b, value: w, dashes: !VIS.byPaper.has(k), color: { color: col, highlight: accent, hover: accent } };
+    return { id: k, from: a, to: b, value: w, dashes: !VIS.byPaper.has(k), color: { color: col, opacity: SP && SP.tiles && !focusSet ? 0.5 : 1, highlight: accent, hover: accent } };
   }
   // Bring the circles on the map in line with what should be seen now: add the new ones, remove the gone ones.
   function syncDrawn() {
@@ -761,15 +799,16 @@ function atlasBoot(A, API) {
     dust = [];
     if (!LOD) return;
     const run = ++dustRun, { showV, pair } = VIS, edgeCol = look.edge;
-    const byG = new Map(GAL.map(g => [g.c, []]));
+    const byG = new Map(SPOTS.map(g => [g.id, []]));
     pair.forEach((w, key) => { const a = kA(key), b = kB(key);
       if (gOf(a) === gOf(b) && byG.has(gOf(a))) byG.get(gOf(a)).push(a, b); });
-    const todo = GAL.slice().sort((a, b) => a.n - b.n);
+    const todo = SPOTS.filter(g => !g.br || spotOn(g)).sort((a, b) => a.n - b.n);
     const one = () => {
       if (run !== dustRun || !todo.length) return;
       const g = todo.shift();
       if (!partIn(g.c)) {               // not loaded yet: the far picture the build made, in the colour of the galaxy
-        const far = SP.parts[g.c] && SP.parts[g.c].far, col = confColor(g.c);
+        if (TILED) { tiledDust(run, g); return; }
+        const far = g.br ? g.far : SP.parts[g.c] && SP.parts[g.c].far, col = confColor(g.c);
         if (far) API.image(far.src).then(img => {
           if (run !== dustRun) return;
           const R = g.r * 1.05, cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
@@ -787,7 +826,7 @@ function atlasBoot(A, API) {
       const x = cv.getContext("2d");
       const X = v => (v - g.x + R) * k, Y = v => (v - g.y + R) * k;
       x.globalAlpha = 0.22; x.strokeStyle = edgeCol; x.lineWidth = Math.max(0.5, 2 * k);
-      const e = byG.get(g.c);
+      const e = byG.get(g.id);
       for (let s = 0; s < e.length; s += 6000) {          // many short paths draw faster than one huge path
         x.beginPath();
         for (let j = s; j < Math.min(e.length, s + 6000); j += 2) {
@@ -800,7 +839,7 @@ function atlasBoot(A, API) {
       let any = 0;
       for (let j = NORD.length - 1; j >= 0; j--) {      // the most active last, so they lie on top
         const v = NORD[j], i = own(v);
-        if (gOf(v) !== g.c || !showV(v)) continue;
+        if (gOf(v) !== g.id || !showV(v)) continue;
         x.fillStyle = bright(i) ? look.col(i) : look.faded;
         const r = dot * (nItems[i] > 20 ? 1.8 : nItems[i] > 5 ? 1.3 : 1);
         x.beginPath(); x.arc(X(nX(v)), Y(nY(v)), r, 0, 2 * Math.PI); x.fill(); any++;
@@ -810,6 +849,80 @@ function atlasBoot(A, API) {
       setTimeout(one, 0);
     };
     setTimeout(one, 0);
+  }
+  // The far picture of one very big conference: its biggest group and everybody else, each in its colour
+  function tiledDust(run, g) {
+    SP.layers.forEach(l => API.image(l.src).then(img => {
+      if (run !== dustRun) return;
+      const f = NMAX < 2500 ? 0.5 : 1, cv = document.createElement("canvas"); cv.width = img.width * f; cv.height = img.height * f;
+      const x = cv.getContext("2d"); x.drawImage(img, 0, 0, cv.width, cv.height);
+      x.globalCompositeOperation = "source-in"; x.fillStyle = focusSet ? look.faded : css(l.g < 0 ? "--gx" : GROUP_TOKENS[l.g]); x.fillRect(0, 0, cv.width, cv.height);
+      dust.push({ g, R: l.r, cv });
+      net.redraw();
+    }).catch(() => {}));
+  }
+  // ... and closer a sharp dot for everybody, also for people who are not loaded yet
+  const DOT_Z = 0.12;                                       // zoom from which the dots are drawn
+  function drawDots(ctx, sc) {
+    const D = API.dotsNow();
+    if (!D) { API.dots().then(() => { try { net.redraw(); } catch (e) { /* the page was set up again */ } }); return; }
+    const a = net.DOMtoCanvas({ x: 0, y: 0 }), el = document.getElementById("net"), b = net.DOMtoCanvas({ x: el.clientWidth, y: el.clientHeight });
+    const cols = GROUP_TOKENS.concat("--gx").map(css), n = SP.np, by = cols.map(() => []);
+    SP.tiles.forEach(([x0, y0, x1, y1], k) => {
+      if (x1 < a.x || x0 > b.x || y1 < a.y || y0 > b.y) return;
+      for (let j = k * SP.pack; j < Math.min(n, (k + 1) * SP.pack); j++) {
+        const x = D.x[j], y = D.y[j]; if (x > a.x && x < b.x && y > a.y && y < b.y) by[Math.floor(D.kind[j] / 3)].push(j); }
+    });
+    by.forEach((js, c) => {
+      ctx.fillStyle = cols[c];
+      for (let s = 0; s < js.length; s += 500) {
+        ctx.beginPath();
+        for (const j of js.slice(s, s + 500)) {
+          const x = D.x[j], y = D.y[j], r = Math.max(3.5, 0.9 / sc) * [1, 1.4, 2][D.kind[j] % 3];
+          if (r * sc < 2) ctx.rect(x - r, y - r, 2 * r, 2 * r); else { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, 2 * Math.PI); }     // a tiny square is much faster to draw
+        }
+        ctx.fill();
+      }
+    });
+  }
+  // The names of the most active people, like the names of big cities on a map: as many as fit without covering
+  // each other, so more and more of them as you come closer. A click on a name chooses the person.
+  let starBox = [];
+  function drawStars(ctx, sc) {
+    starBox = [];
+    const a = net.DOMtoCanvas({ x: 0, y: 0 }), el = document.getElementById("net"), b = net.DOMtoCanvas({ x: el.clientWidth, y: el.clientHeight });
+    const fs = 12 / sc, max = NMAX < 2500 ? 25 : 60;
+    // from far away the people known to the index; close up the circles on the map (the most active first)
+    const list = drawn.size ? [...drawn].map(i => [SP.gid[i], P[i].name, P[i].x, P[i].y, i]) : SP.stars;
+    const g = SPOTS[0], L = galLabel(g, sc), taken = [[g.x - 80 / sc, L.y - L.fs * 1.3, g.x + 80 / sc, L.y + L.fs * 0.9]];
+    ctx.save(); ctx.font = `500 ${fs}px Instrument Sans, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.lineWidth = 3 / sc; ctx.lineJoin = "round"; ctx.strokeStyle = css("--surface"); ctx.fillStyle = css("--fg");
+    for (const [i, name, x, y, v] of list) {
+      if (starBox.length >= max) break;
+      if (x < a.x || x > b.x || y < a.y || y > b.y) continue;
+      const w = ctx.measureText(name).width / 2 + 4 / sc, bb = v !== undefined && net.getBoundingBox(v);
+      if (v !== undefined && !bb) continue;                // this circle is just being taken away
+      const y0 = bb ? bb.bottom + 2 / sc : y + 6 / sc, q = [x - w, y - 5 / sc, x + w, y0 + fs * 1.2];
+      if (taken.some(o => o[0] < q[2] && o[2] > q[0] && o[1] < q[3] && o[3] > q[1])) continue;
+      taken.push(q); starBox.push([i, q]);
+      if (!drawn.size) { ctx.beginPath(); ctx.arc(x, y, 3 / sc, 0, 2 * Math.PI); ctx.fill(); }
+      ctx.strokeText(name, x, y0); ctx.fillText(name, x, y0);
+    }
+    ctx.restore();
+  }
+  // A click where the person is not loaded yet: a name, or the nearest dot (at most 14 pixels away)
+  function tiledClick(q) {
+    const sc = net.getScale(), hit = starBox.find(([, o]) => q.x > o[0] && q.x < o[2] && q.y > o[1] && q.y < o[3]);
+    if (hit) { goGid(hit[0]); return true; }
+    const D = API.dotsNow();
+    if (D && sc >= DOT_Z) {
+      let best = -1, bd = 14 / sc;
+      for (let j = 0; j < SP.np; j++) { const d = Math.hypot(D.x[j] - q.x, D.y[j] - q.y); if (d < bd) { bd = d; best = j; } }
+      if (best >= 0) { API.dot(Math.floor(best / SP.pack), D.x[best], D.y[best]); return true; }
+    }
+    if (sc >= 1) return false;
+    net.moveTo({ position: q, scale: Math.min(1.8, Math.max(sc * 3, 0.3)), animation: { duration: 500 } });      // come closer
+    return true;
   }
   // The middle-view lines between galaxies, drawn once into an image of the whole universe (a picture
   // is redrawn on every move in no time; thousands of long lines are not).
@@ -875,7 +988,7 @@ function atlasBoot(A, API) {
         const pk = Math.min(gOf(a), gOf(b)) * 100000 + Math.max(gOf(a), gOf(b));
         (byPair.get(pk) || byPair.set(pk, []).get(pk)).push([w * 1000 + nItems[own(a)] + nItems[own(b)], a, b]); };
       if (VIS.col) pair.forEach((w, k) => { const a = kA(k), b = kB(k); if (gOf(a) !== gOf(b) && !VIS.same.has(k)) line(a, b, w); });
-      else CP.forEach(([i], k) => { if (VIS.showV(NP + k) && VIS.showV(i)) line(i, NP + k, 1); });
+      else CP.forEach(([i, c], k) => { if (c < NC && VIS.showV(NP + k) && VIS.showV(i)) line(i, NP + k, 1); });
       CROSS = Float32Array.from(cr);
       const top = [];
       byPair.forEach(l => l.sort((u, v) => v[0] - u[0]).slice(0, CROSS_TOP).forEach(([, a, b]) => top.push(nX(a), nY(a), nX(b), nY(b))));
@@ -902,8 +1015,9 @@ function atlasBoot(A, API) {
   }
   const net = new vis.Network(document.getElementById("net"), { nodes, edges }, {
     physics: false,
-    nodes: { shape: "dot", borderWidth: 1, scaling: { min: 5, max: 20, label: { enabled: true, min: 12, max: 24, drawThreshold: 7, maxVisible: 40 } } },
-    edges: { smooth: false, scaling: { min: 2, max: 10 }, selectionWidth: 2 },
+    // a very big conference is crowded: smaller circles, thinner lines
+    nodes: { shape: "dot", borderWidth: 1, scaling: { min: SP && SP.tiles ? 3 : 5, max: SP && SP.tiles ? 12 : 20, label: { enabled: true, min: 12, max: 24, drawThreshold: 7, maxVisible: 40 } } },
+    edges: { smooth: false, scaling: { min: SP && SP.tiles ? 0.4 : 2, max: SP && SP.tiles ? 5 : 10 }, selectionWidth: 2 },
     interaction: { dragNodes: false, hover: true, tooltipDelay: 120, hideEdgesOnDrag: true, hideEdgesOnZoom: true },
   });
   // The "universe" view of a combined atlas: every conference is a galaxy with a soft glow
@@ -913,6 +1027,7 @@ function atlasBoot(A, API) {
   // included (people of a ticked conference who live in another galaxy may then be outside the view).
   function fitAll(opt) {
     fitted = true;
+    if (SP && SP.tiles && scaleNow() >= DOT_Z) opt = undefined;       // back from close up at once: flying over 80,000 people is slow
     const gs = GAL ? GAL.filter(g => CF.has(g.c)) : [];
     if (!gs.length) return net.fit(opt);
     const R = g => g.r * 1.15;
@@ -979,7 +1094,7 @@ function atlasBoot(A, API) {
         if (br && fade > 0) {
           const fs = (Math.min(innerWidth, innerHeight) < 700 ? 9 : 12) / scB;
           // the names of the galaxies (and their "... people" line) are taken first, so numbers do not cover them
-          const placed = GAL.filter(g => CF.has(g.c) && galLabel(g, scB).show).map(g => {
+          const placed = SPOTS.filter(g => spotDrawn(g) && galLabel(g, scB).show).map(g => {
             const L = galLabel(g, scB), w = Math.max(...L.lines.map(l => l.length));
             return [g.x, L.y - L.fs * 0.1 + (L.lines.length - 1) * L.fs * 0.5, w * L.fs * 0.4 + 30 / scB, L.fs * (0.8 + 0.5 * L.lines.length)];
           });
@@ -1011,15 +1126,25 @@ function atlasBoot(A, API) {
         }
         ctx.restore();
       }
-      GAL.forEach(g => {
-        if (!CF.has(g.c)) return;
+      // a branch and the galaxy of its workshop: a thin dashed line joins them, from edge to edge (it is one and
+      // the same workshop); shown once the name of one of them can be read
+      BR.forEach(b => {
+        const g = GAL.find(x => x.c === b.c), sc = net.getScale();
+        if (!g || !spotDrawn(b) || focusSet || !(galLabel(g, sc).show || galLabel(b, sc).show)) return;
+        const d = Math.hypot(b.x - g.x, b.y - g.y) || 1, ux = (b.x - g.x) / d, uy = (b.y - g.y) / d;
+        ctx.save(); ctx.globalAlpha = 0.45; ctx.strokeStyle = galColor(b.c); ctx.lineWidth = 1.3 / sc; ctx.setLineDash([7 / sc, 6 / sc]);
+        ctx.beginPath(); ctx.moveTo(g.x + ux * g.r, g.y + uy * g.r); ctx.lineTo(b.x - ux * b.r, b.y - uy * b.r); ctx.stroke(); ctx.restore();
+      });
+      SPOTS.forEach(g => {
+        if (!spotDrawn(g)) return;
         const r = g.r * 1.15, grd = ctx.createRadialGradient(g.x, g.y, 0, g.x, g.y, r);
         const col = galColor(g.c);
         grd.addColorStop(0, col + "2e"); grd.addColorStop(0.6, col + "14"); grd.addColorStop(1, col + "00");
         ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(g.x, g.y, r, 0, 2 * Math.PI); ctx.fill();
       });
       // the far picture of the people: clear from far away, fading out when the real circles are there
-      const sc = net.getScale(), al = sc < NEAR || focusSet ? 1 : capHit ? 0.5 : 0;
+      const sc = net.getScale(), dots = TILED && !focusSet && sc >= DOT_Z && (!tilesOk || capHit);
+      const al = dots ? 0.45 : sc < NEAR || focusSet ? 1 : capHit ? 0.5 : 0;
       // the view was moved by the page itself (no zoom event then): check which people are in view
       const vp = net.getViewPosition(), vk = sc.toFixed(4) + " " + Math.round(vp.x) + " " + Math.round(vp.y);
       if (vk !== lastView) { lastView = vk; lodLater(); }
@@ -1028,6 +1153,7 @@ function atlasBoot(A, API) {
         dust.forEach(d => ctx.drawImage(d.cv, d.g.x - d.R, d.g.y - d.R, 2 * d.R, 2 * d.R));
         ctx.restore();
       }
+      if (dots) drawDots(ctx, sc);
     });
     // How much of the colour the letters of a galaxy name keep (1 = solid, 0.6 = 40% see-through),
     // and how big an old name in brackets is next to the name itself.
@@ -1065,10 +1191,11 @@ function atlasBoot(A, API) {
       ctx.restore();
     }
     net.on("afterDrawing", ctx => {
+      if (SP && SP.tiles) { if (!focusSet && !hlSet) drawStars(ctx, net.getScale()); else starBox = []; }
       const sc = net.getScale(), a = Math.max(0, Math.min(1, (0.9 - sc) / 0.5));
       if (!a) return;
-      GAL.forEach(g => {
-        if (!CF.has(g.c)) return;
+      SPOTS.forEach(g => {
+        if (!spotDrawn(g)) return;
         // a small galaxy on a small screen gets a smaller name (and no number), so names do not overlap;
         // a workshop gets another font, smaller, shown once it can be read (see galLabel)
         const L = galLabel(g, sc);
@@ -1087,7 +1214,7 @@ function atlasBoot(A, API) {
         ctx.save(); ctx.globalAlpha = a; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
         ctx.lineWidth = (L.ws ? 4 : 5) / sc; ctx.strokeStyle = css("--surface");
         ctx.font = `${fs * 0.55}px Instrument Sans, system-ui, sans-serif`; ctx.fillStyle = css("--muted");
-        const sub = `${(GN.has(g.c) ? GN.get(g.c) : partIn(g.c) ? 0 : g.n).toLocaleString("en")} people`;
+        const sub = `${(TILED ? g.n : GN.has(g.id) ? GN.get(g.id) : partIn(g.c) ? 0 : g.n).toLocaleString("en")} people` + (g.br ? ` at ${plain(g.in)}` : "");
         if (L.px >= (L.ws ? 11 : 14)) { ctx.strokeText(sub, g.x, ty + fs * 0.7); ctx.fillText(sub, g.x, ty + fs * 0.7); }
         ctx.restore();
       });
@@ -1175,6 +1302,7 @@ function atlasBoot(A, API) {
     };
     const vec = P.map(p => vecOf(p.p));
     const adj = P.map(() => new Set()); A.edges.forEach(([a, b]) => { adj[a].add(b); adj[b].add(a); });
+    if (SP && SP.tiles) PP.forEach((p, k) => { if (!isTalk(k)) p.a.forEach(a => p.a.forEach(b => { if (a !== b) adj[a].add(b); })); });   // parts without links
     return (REV = { vec, vecOf, adj });
   }
   // T: one author, or all authors of a paper (a list). A possible reviewer has no joint paper with ANY of them.
@@ -1275,7 +1403,7 @@ function atlasBoot(A, API) {
           `<h3>${L.topCo}</h3><div class="links">${N.top_coauthors.map(btn).join("")}</div>`;
         kpis = `<h3>${L.nums}</h3><div class="kpis">${kpi(N.authors, L.kAuthors)}${kpi(N.papers, L.kPapers)}` +
           WORK.slice(1).map(x => NKIND[x] ? kpi(NKIND[x], L.kinds[x][2]) : "").join("") + `${kpi(N.links, L.kLinks)}${kpi(N.groups, L.kGroups)}${kpi(N.largest, L.kBig)}` +
-          `${kpi(withData + " / " + S.length, L.kSym)}` + (N.talks ? kpi(N.talks, L.kTalks) : "") + (N.sessions ? kpi(N.sessions, L.kSess) : "") + `</div>`;
+          `${kpi(withData + " / " + S.length, L.kSym)}` + (N.talks ? kpi(N.talks, KON.has("panel") ? L.kTalks : L.kTalks.replace(/, panels$/, "")) : "") + (N.sessions ? kpi(N.sessions, L.kSess) : "") + `</div>`;
       } else {
         kpis = `<h3>${L.nums}${which}</h3><p class="muted">Loading the data of the ticked conferences…</p>`; tops = "";
       }
@@ -1430,8 +1558,9 @@ function atlasBoot(A, API) {
   net.on("click", p => {
     if (p.nodes.length) return choose(own(p.nodes[0]));
     // far away, a click on a galaxy flies into it
-    if (LOD && focus === null && net.getScale() < NEAR) {
-      const q = p.pointer.canvas, g = GAL.find(g => CF.has(g.c) && Math.hypot(q.x - g.x, q.y - g.y) < g.r);
+    if (TILED && focus === null && tiledClick(p.pointer.canvas)) return;
+    if (LOD && MULTI && focus === null && net.getScale() < NEAR) {
+      const q = p.pointer.canvas, g = SPOTS.find(g => spotDrawn(g) && Math.hypot(q.x - g.x, q.y - g.y) < g.r);
       if (g) { flyTo(g); return; }
     }
     clearFocus();
@@ -1440,6 +1569,8 @@ function atlasBoot(A, API) {
     if (SP && !partIn(g.c)) { zoomWant.add(g.c); fetchMore(); }
     const box = document.getElementById("net");
     const scale = Math.max(0.9 * Math.min(box.clientWidth, box.clientHeight) / (2 * g.r), Math.min(NEAR * 1.05, 0.5));
+    // where it flies to, in case the part of this galaxy comes (and the page is set up again) before it is there
+    lastFit = { position: { x: g.x, y: g.y }, scale, at: Date.now() };
     net.moveTo({ position: { x: g.x, y: g.y }, scale, animation: { duration: 700 } });
   }
   net.on("zoom", lodLater); net.on("dragEnd", lodLater); net.on("animationFinished", lodLater);
@@ -1467,11 +1598,12 @@ function atlasBoot(A, API) {
     const sel = document.getElementById("color");
     ["group", "first", "conf", "cfr"].forEach((v, k) => { sel.options[k].text = L[v]; });
     document.title = L.title;
+    if (API && !API.first) return;           // set up again with more parts: restore() draws everything
     paint();
     focus === null ? overview() : (net.selectNodes([focus]), show(focus));
   }
   if (MULTI) document.querySelector('#color option[value="cfr"]').hidden = false;
-  if (A.galaxies) document.getElementById("color").value = "cfr";   // the universe: colour by galaxy
+  if (A.galaxies && MULTI) document.getElementById("color").value = "cfr";   // the universe: colour by galaxy
   // Show these conferences (a list of numbers), then draw again.
   function setCF(list) { CF.clear(); list.forEach(x => CF.add(x)); syncCF(); }
   function syncCF() {
@@ -1643,7 +1775,7 @@ function atlasBoot(A, API) {
   document.addEventListener("keydown", ev => { if (ev.key === "Escape") document.getElementById("w-kinds").open = false; });
   document.getElementById("bridges").addEventListener("change", () => { net.redraw(); remember(); });
   if (NKIND.poster) document.querySelector('#hl option[value="posters"]').hidden = false;
-  if (GAL) document.getElementById("w-bridges").hidden = false;
+  if (GAL && MULTI) document.getElementById("w-bridges").hidden = false;
   document.getElementById("color").addEventListener("change", paint);
   document.getElementById("hl").addEventListener("change", ev => {
     setHighlight(ev.target.value); paint();
@@ -1736,7 +1868,10 @@ function atlasBoot(A, API) {
           .sort((a, b) => b[1] - a[1] || NAMES[b[0]][4] - NAMES[a[0]][4]).slice(0, 20)
       : P.map((p, i) => [i, (nWork[i] || talksOn()) ? Math.max(...[p.name].concat(p.al).map(hit)) : 0])
           .filter(x => x[1]).sort((a, b) => b[1] - a[1] || nItems[b[0]] - nItems[a[0]]).slice(0, 20);
-    const what = PP.map((p, k) => [k, on(k) && fold(p.t).includes(q)]).filter(x => x[1]).slice(0, 15);
+    const TT = NAMES && SP.titles ? API.titlesNow() : null;            // every title: [title, year, people, kind]
+    if (NAMES && SP.titles && !TT) API.titles().then(() => { if (document.getElementById("ttl-wait") && fold(ev.target.value.trim()) === q) ev.target.dispatchEvent(new Event("input")); });
+    const what = TT ? TT.filter(r => r[4].includes(q)).slice(0, 15) : PP.map((p, k) => [k, on(k) && fold(p.t).includes(q)]).filter(x => x[1]).slice(0, 15);
+    const titleLine = r => `<li><span class="yr">${esc(CONFS[0].short)} ${r[1]}</span>${esc(r[0])}<div class="au">${r[2].map(i => `<a href="#" data-gid="${i}">${esc(NAMES[i][1])}</a>`).join(", ")}</div></li>`;
     // the map flies to the best match only when typing pauses, so it does not jump at every letter
     clearTimeout(qT);
     const best = !who.length ? undefined : NAMES ? SP.local.get(who[0][0]) : who[0][0];
@@ -1747,8 +1882,8 @@ function atlasBoot(A, API) {
     document.getElementById("card").innerHTML = `<h3>${L.matches}: ${esc(ev.target.value)}</h3>` +
       (who.length ? `<div class="links">${who.map(([i]) => NAMES ? `<button data-gid="${i}"><small>${NAMES[i][4]}</small>${esc(NAMES[i][1])}</button>`
         : `<button data-go="${i}"><small>${nItems[i]}</small>${esc(P[i].name)}</button>`).join("")}</div>` : "") +
-      (what.length ? `<h3>${L.papers}</h3><ul class="plist">${what.map(([k]) => paperLine(k)).join("")}</ul>` : "") +
-      (NAMES ? `<p class="muted">Paper titles are searched in the conferences loaded so far: come closer to a galaxy or tick a conference to load it.</p>` : "");
+      (what.length ? `<h3>${L.papers}</h3><ul class="plist">${what.map(x => TT ? titleLine(x) : paperLine(x[0])).join("")}</ul>` : "") +
+      (NAMES && SP.titles ? (TT ? "" : `<p class="muted" id="ttl-wait">Loading the list of titles…</p>`) : NAMES ? `<p class="muted">Paper titles are searched in the conferences loaded so far: come closer to a galaxy or tick a conference to load it.</p>` : "");
   });
   document.getElementById("y0").value = Y0; document.getElementById("y1").value = Y1;
   const repaint = () => { cfMemo = new Map(); paint(); };
@@ -1794,14 +1929,21 @@ function atlasBoot(A, API) {
     const hv = document.getElementById("hl").value;
     if (hv) setHighlight(hv);
     applyParams(new URLSearchParams(st.h || ""), st.view);
+    relabel();                           // close up everybody has a name
     if (st.push) remember();             // a person chosen before the parts came: a step for the ← button
     if (st.rev) { const T = st.rev.map(id => P.findIndex(p => p.id === id)).filter(i => i >= 0); if (T.length) findReviewers(T); }
     if (st.revOpen) document.getElementById("w-rev").open = true;
   }
   function loading(cs) {
+    if (SP.tiles) {                    // a note on the map: the line under the title keeps its place, so nothing jumps
+      const el = document.createElement("div"); el.className = "legend"; el.style.cssText = "bottom:auto;top:8px"; el.textContent = "Loading…";
+      document.getElementById("legend").after(el); ac.signal.addEventListener("abort", () => el.remove());
+      return () => el.remove();
+    }
     document.getElementById("stats").textContent = cs.length ? `Loading ${cs.map(c => CONFS[c].short).join(", ")}…` : "Loading…";
   }
-  return { teardown, state, restore, loading };
+  const wantTiles = ks => { lookTiles(); return focus === null && tilesIn.length > 0 && tilesIn.every(k => ks.includes(k)); };
+  return { teardown, state, restore, loading, wantTiles };
   } finally { EventTarget.prototype.addEventListener = addL; }
 }
 </script>
@@ -1815,9 +1957,34 @@ function atlasBoot(A, API) {
   const IDX = window.ATLAS;
   if (!IDX.split) { atlasBoot(IDX, null); return; }
   const SP = IDX.split, parts = new Map();
-  window.ATLAS_PART = d => parts.set(d.c, d);       // d.c: a conference number, or "p<n>" for a people pack
+  // A part can be written as two tables: the field names once (pf, kf), then the values of each person and paper;
+  // df: what most people of the part have in a field that is not given. What the page can work out is left out:
+  // the papers of a person.
+  const rows = (F, R) => R.map(r => { const q = {}; F.forEach((f, j) => { const v = r[j + 1]; if (v !== null && v !== undefined) q[f] = v; }); return [r[0], q]; });
+  const fullId = s => s[0] === ":" ? s.slice(1) : "name:" + s;
+  function unpack(d) {
+    if (!d.pf) return d;
+    const people = rows(d.pf, d.people).map(([i, q]) => [i, Object.assign({}, d.df, q, { id: fullId(q.id) })]), papers = rows(d.kf, d.papers);
+    const at = new Map(people.map(([i]) => [i, []]));
+    papers.forEach(([k, q]) => { if (!q.k) q.k = "paper"; new Set(q.a.concat((q.r || []).map(x => x[0]))).forEach(a => at.get(a).push(k)); });
+    people.forEach(([i, q]) => { if (!q.p) q.p = at.get(i); });
+    return Object.assign({}, d, { people, papers });
+  }
+  window.ATLAS_PART = d => parts.set(d.c, unpack(d));       // d.c: a conference number, or "p<n>" for a people pack
   let names = null, namesP = null;
-  window.ATLAS_NAMES = rows => { names = rows; };
+  window.ATLAS_NAMES = d => { names = d.rows ? d.rows.map(([id, name, n, pk, w, al]) => [fullId(id), name, al || [], w, n, 0, pk]) : d; };
+  // one very big conference: every title, and the place of every person (atlas_parts.py)
+  let titles = null, titlesP = null, dots = null, dotsP = null, active = new Set();
+  window.ATLAS_TITLES = rows => { rows.forEach(r => r.push(r[0].normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase())); titles = rows; };
+  window.ATLAS_DOTS = b64 => {
+    const raw = atob(b64), n = SP.np, g = IDX.galaxies[0], k = 2 * g.r / 65535, u = j => raw.charCodeAt(2 * j) + 256 * raw.charCodeAt(2 * j + 1);
+    dots = { x: Float32Array.from({ length: n }, (_, j) => u(j) * k + g.x - g.r), y: Float32Array.from({ length: n }, (_, j) => u(n + j) * k + g.y - g.r),
+      kind: Uint8Array.from({ length: n }, (_, j) => raw.charCodeAt(4 * n + j)) };
+  };
+  // a finger on the map: the page is not set up again under it
+  let held = 0;
+  ["pointerdown", "pointerup", "pointercancel"].forEach(e => window.addEventListener(e, ev => { held = ev.type === "pointerdown" ? Date.now() : 0; }, true));
+  const letGo = async () => { while (held && Date.now() - held < 5000) await new Promise(ok => setTimeout(ok, 100)); };
   const script = src => new Promise((ok, bad) => {
     const s = document.createElement("script"); s.src = src; s.async = true;
     s.onload = () => ok(); s.onerror = () => bad(new Error("could not load " + src));
@@ -1832,7 +1999,8 @@ function atlasBoot(A, API) {
   // people and papers get new numbers 0, 1, 2... in the order of the whole atlas
   function merged() {
     const cs = [...parts.keys()].filter(c => typeof c === "number").sort((a, b) => a - b);
-    const packs = [...parts.keys()].filter(c => typeof c !== "number");
+    // one very big conference: only the packs in use now; none when everybody is here
+    const packs = [...parts.keys()].filter(c => typeof c !== "number" && (!SP.tiles || (active.has(c) && !cs.length)));
     const pm = new Map(), km = new Map(), ew = new Map(), NPG = SP.np;
     for (const c of cs.concat(packs)) {
       const d = parts.get(c), pack = typeof c !== "number";
@@ -1854,14 +2022,21 @@ function atlasBoot(A, API) {
     const papers = gk.map(k => { const q = km.get(k), o = Object.assign({}, q, { a: q.a.map(a => li.get(a)) });
       if (q.r) o.r = q.r.map(([a, role]) => [li.get(a), role]); return o; });
     const edges = [...ew].sort((x, y) => x[0] - y[0]).map(([key, w]) => [li.get(Math.floor(key / NPG)), li.get(key % NPG), w]);
-    return Object.assign({}, IDX, { people, papers, edges, split: Object.assign({}, SP, { loaded: cs, local: li, gid: gi }) });
+    return Object.assign({}, IDX, { people, papers, edges, split: Object.assign({}, SP, { loaded: cs, local: li, gid: gi, packsOn: packs.map(c => +c.slice(1)) }) });
   }
   let app = null, queue = Promise.resolve(), lastPm = new Map();
-  const SUMPK = new Map(SP.summary.top_papers.concat(SP.summary.top_coauthors).map(r => [r[0], r[3]]));
+  const failed = new Map();                        // a part that did not come (no network): tried again after 15 seconds
+  const SUMPK = new Map(SP.summary.top_papers.concat(SP.summary.top_coauthors).map(r => [r[0], r[3]]).concat((SP.stars || []).map(r => [r[0], r[5]])));
   const API = {
     first: true,
     image,
     namesNow: () => names,
+    titlesNow: () => titles,
+    titles() { if (!titlesP) titlesP = script(SP.titles); return titlesP; },
+    dotsNow: () => dots,
+    dots() { if (!dotsP) dotsP = script(SP.dots); return dotsP; },
+    tiles(ks) { return API.need(ks.map(k => "p" + k), { tiles: ks }); },         // the people of this piece of the map
+    dot(b, x, y) { return API.need(["p" + b], { at: [x, y], pack: "p" + b }); },   // the person at this place
     names() { if (!namesP) namesP = script(SP.names).then(() => names); return namesP; },
     // load the parts of these conferences (if not here yet), then set the page up again;
     // over: what to change after that (a = the id of a person to choose, rev = find reviewers, revOpen)
@@ -1874,18 +2049,28 @@ function atlasBoot(A, API) {
     },
     need(cs, over) {
       const src = c => typeof c === "number" ? SP.parts[c] && SP.parts[c].js : SP.packs[+c.slice(1)];
-      const todo = [...new Set(cs)].filter(c => src(c) && !parts.has(c));
+      const todo = [...new Set(cs)].filter(c => src(c) && !parts.has(c) && !(Date.now() - failed.get(c) < 15000));
       if (!todo.length && !over) return false;
       queue = queue.then(async () => {
         const miss = todo.filter(c => !parts.has(c));
         if (!miss.length && !over) return;
-        app.loading(miss.filter(c => typeof c === "number"));
-        try { await Promise.all(miss.map(c => script(src(c)))); }
-        catch (e) { console.error(e); }
+        const done = miss.length && app.loading(miss.filter(c => typeof c === "number"));
+        await Promise.all(miss.map(c => script(src(c)).catch(e => { console.error(e); failed.set(c, Date.now()); })));
+        if (done) done();
+        if (over && over.tiles) {
+          await letGo();
+          // meanwhile the view may have moved on, or a person was chosen: then this is not needed any more
+          if (!app.wantTiles(over.tiles)) return;
+          active = new Set(cs);
+        } else cs.forEach(c => { if (typeof c === "string") active.add(c); });
         const st = app.state();
         if (over && over.g !== undefined) {         // a person by number: the id is in the pack just loaded
-          const hit = parts.get(over.pack).people.find(([i]) => i === over.g);
+          const hit = parts.has(over.pack) && parts.get(over.pack).people.find(([i]) => i === over.g);
           if (hit) over.a = hit[1].id;
+        }
+        if (over && over.at && parts.has(over.pack)) {      // a person by the place on the map
+          const far = q => Math.hypot(q.x - over.at[0], q.y - over.at[1]);
+          over.a = parts.get(over.pack).people.map(r => r[1]).filter(q => !q.sl).reduce((u, v) => far(v) < far(u) ? v : u).id;
         }
         if (over && over.a) { const h = new URLSearchParams(st.h); h.set("a", over.a); st.h = h.toString(); st.view = null; st.push = true; }
         if (over && over.rev) st.rev = over.rev;
